@@ -14,8 +14,8 @@ let package = Package(
     ],
     products: [
         .library(
-            name: "Copy on Write Macro",
-            targets: ["Copy on Write Macro"]
+            name: "Copy on Write",
+            targets: ["Copy on Write"]
         )
     ],
     dependencies: [
@@ -23,12 +23,8 @@ let package = Package(
         .package(url: "https://github.com/swiftlang/swift-syntax.git", "604.0.0"..<"605.0.0"),
     ],
     targets: [
-        .target(
-            name: "Copy on Write Macro",
-            dependencies: [.target(name: "Copy on Write Macro Plugin")]
-        ),
         .macro(
-            name: "Copy on Write Macro Plugin",
+            name: "Copy on Write Macro",
             dependencies: [
                 .product(name: "Type Algebra Syntax", package: "algebra"),
                 .product(name: "SwiftSyntax", package: "swift-syntax"),
@@ -37,14 +33,17 @@ let package = Package(
                 .product(name: "SwiftDiagnostics", package: "swift-syntax"),
             ]
         ),
+        .target(
+            name: "Copy on Write",
+            dependencies: [.target(name: "Copy on Write Macro")]
+        ),
         .testTarget(
-            name: "Copy on Write Macro Tests",
+            name: "Copy on Write Tests",
             dependencies: [
+                .target(name: "Copy on Write"),
                 .target(name: "Copy on Write Macro"),
-                .target(name: "Copy on Write Macro Plugin"),
                 .product(name: "SwiftSyntaxMacrosTestSupport", package: "swift-syntax"),
-            ],
-            path: "Tests/Copy on Write Macro Tests"
+            ]
         ),
     ],
     swiftLanguageModes: [.v6]

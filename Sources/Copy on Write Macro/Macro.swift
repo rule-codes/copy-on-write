@@ -3,9 +3,9 @@ import SwiftSyntax
 import SwiftSyntaxMacros
 import Type_Algebra_Syntax
 
-public struct CoWMacro {}
+public struct Macro {}
 
-extension CoWMacro: MemberMacro {
+extension Macro: MemberMacro {
     public static func expansion(
         of node: AttributeSyntax,
         providingMembersOf declaration: some DeclGroupSyntax,
@@ -14,19 +14,19 @@ extension CoWMacro: MemberMacro {
     ) throws -> [DeclSyntax] {
 
         guard let structDecl = declaration.as(StructDeclSyntax.self) else {
-            throw CoWMacroError.onlyApplicableToStruct
+            throw Macro.Error.onlyApplicableToStruct
         }
 
         let properties = try extractStoredProperties(from: structDecl)
 
         guard !properties.isEmpty else {
-            throw CoWMacroError.noStoredProperties
+            throw Macro.Error.noStoredProperties
         }
 
         let varProperties = properties.filter { $0.isMutable }
 
         guard !varProperties.isEmpty else {
-            throw CoWMacroError.noVarProperties
+            throw Macro.Error.noVarProperties
         }
 
         let wantsSendable = Type.Syntax.Conformance.contains("Sendable", in: structDecl)
@@ -35,11 +35,11 @@ extension CoWMacro: MemberMacro {
             isSendable: wantsSendable
         )
 
-        let storageProperty: DeclSyntax = "private var storage: Storage"
+        let storageProperty: DeclSyntax = "private var storage: Self.Storage"
 
-        let ensureUniqueAccess = "private"
-        let ensureUnique: DeclSyntax = """
-            \(raw: ensureUniqueAccess) mutating func ensureUnique() {
+        let unshareAccess = "private"
+        let unshare: DeclSyntax = """
+            \(raw: unshareAccess) mutating func unshare() {
                 if !isKnownUniquelyReferenced(&storage) {
                     storage = Storage(copying: storage)
                 }
@@ -63,14 +63,14 @@ extension CoWMacro: MemberMacro {
         return [
             storageClass,
             storageProperty,
-            ensureUnique,
+            unshare,
             initializer,
             isIdentical,
         ]
     }
 }
 
-extension CoWMacro: MemberAttributeMacro {
+extension Macro: MemberAttributeMacro {
     public static func expansion(
         of node: AttributeSyntax,
         attachedTo declaration: some DeclGroupSyntax,
@@ -108,40 +108,9 @@ extension CoWMacro: MemberAttributeMacro {
     }
 }
 
-public struct CoWPropertyMacro {}
-
-extension CoWPropertyMacro: AccessorMacro {
-    public static func expansion(
-        of node: AttributeSyntax,
-        providingAccessorsOf declaration: some DeclSyntaxProtocol,
-        in context: some MacroExpansionContext
-    ) throws -> [AccessorDeclSyntax] {
-        guard let varDecl = declaration.as(VariableDeclSyntax.self),
-            let binding = varDecl.bindings.first,
-            let identifier = binding.pattern.as(IdentifierPatternSyntax.self)?.identifier.text
-        else {
-            return []
-        }
-
-        let read: AccessorDeclSyntax = """
-            _read {
-                yield storage.\(raw: identifier)
-            }
-            """
-        guard varDecl.bindingSpecifier.tokenKind != .keyword(.let) else { return [read] }
-        return [
-            read,
-            """
-            _modify {
-                ensureUnique()
-                yield &storage.\(raw: identifier)
-            }
-            """,
-        ]
-    }
-}
-
-private func extractStoredProperties(from structDecl: StructDeclSyntax) throws -> [Type.Syntax.Properties.Field] {
+private func extractStoredProperties(
+    from structDecl: StructDeclSyntax
+) throws(MacroExpansionErrorMessage) -> [Type.Syntax.Properties.Field] {
     let analysis = Type.Syntax.Properties(structDecl)
     guard analysis.diagnostics.isEmpty else {
         throw MacroExpansionErrorMessage("@CoW " + analysis.diagnostics.joined(separator: "; "))
@@ -149,7 +118,7 @@ private func extractStoredProperties(from structDecl: StructDeclSyntax) throws -
     guard !analysis.hasCustomInitializer else {
         throw MacroExpansionErrorMessage("@CoW owns initialization of its backing storage; custom initializers are not supported.")
     }
-    let reserved: Set<String> = ["Storage", "storage", "ensureUnique", "isIdentical"]
+    let reserved: Set<String> = ["Storage", "storage", "unshare", "isIdentical"]
     guard analysis.fields.allSatisfy({ !reserved.contains($0.name) }) else {
         throw MacroExpansionErrorMessage("@CoW stored properties collide with its generated storage members.")
     }
@@ -209,19 +178,28 @@ private func isOptionalType(_ type: TypeSyntax) -> Bool {
     return false
 }
 
-private func record(_ properties: [Type.Syntax.Properties.Field]) throws -> Type.Syntax.Record {
-    try Type.Syntax.Record(
-        properties.map { property in
-            .init(
-                property.name,
-                type: property.type.trimmedDescription,
-                initial: property.defaultValue?.trimmedDescription ?? (isOptionalType(property.type) ? "nil" : nil)
-            )
-        }
-    )
+private func record(
+    _ properties: [Type.Syntax.Properties.Field]
+) throws(MacroExpansionErrorMessage) -> Type.Syntax.Record {
+    do {
+        return try Type.Syntax.Record(
+            properties.map { property in
+                .init(
+                    property.name,
+                    type: property.type.trimmedDescription,
+                    initial: property.defaultValue?.trimmedDescription ?? (isOptionalType(property.type) ? "nil" : nil)
+                )
+            }
+        )
+    } catch {
+        throw MacroExpansionErrorMessage(String(describing: error))
+    }
 }
 
-private func generateStorageClass(properties: [Type.Syntax.Properties.Field], isSendable: Bool) throws -> DeclSyntax {
+private func generateStorageClass(
+    properties: [Type.Syntax.Properties.Field],
+    isSendable: Bool
+) throws(MacroExpansionErrorMessage) -> DeclSyntax {
 
     let storageProperties = properties.map { prop -> String in
         "var \(prop.name): \(prop.type.trimmedDescription)"
@@ -232,7 +210,13 @@ private func generateStorageClass(properties: [Type.Syntax.Properties.Field], is
     let requirements =
         isSendable
         ? "func requireSendable<Value: Sendable>(_: Value.Type) {}\n" + properties.map { "requireSendable((\($0.type.trimmedDescription)).self)" }.joined(separator: "\n") : ""
-    let initializer = try record(properties).initializer(access: "", prelude: requirements)
+    let storage = try record(properties)
+    let initializer: String
+    do {
+        initializer = try storage.initializer(access: "", prelude: requirements)
+    } catch {
+        throw MacroExpansionErrorMessage(String(describing: error))
+    }
 
     let copyAssignments = properties.map { prop -> String in
         "self.\(prop.name) = other.\(prop.name)"
@@ -255,14 +239,19 @@ private func generateStorageClass(properties: [Type.Syntax.Properties.Field], is
 private func generateInitializer(
     properties: [Type.Syntax.Properties.Field],
     structAccessLevel: String?
-) throws -> DeclSyntax {
+) throws(MacroExpansionErrorMessage) -> DeclSyntax {
 
     let accessModifier = structAccessLevel.map { "\($0) " } ?? ""
 
     let initialized = properties.filter { $0.isMutable || $0.defaultValue == nil }
     let parameters = try record(initialized).parameters
     let storage = try record(properties.filter(\.isMutable))
-    let construction = try storage.constructing("Storage", from: .product(storage.fields.map { .value($0.binding) }))
+    let construction: String
+    do {
+        construction = try storage.constructing("Storage", from: .product(storage.fields.map { .value($0.binding) }))
+    } catch {
+        throw MacroExpansionErrorMessage(String(describing: error))
+    }
 
     let constants = initialized.filter { !$0.isMutable }.map { "self.\($0.name) = \($0.name)" }.joined(separator: "\n")
     return """
@@ -271,29 +260,4 @@ private func generateInitializer(
             \(raw: constants)
         }
         """
-}
-
-enum CoWMacroError: Swift::Error, CustomStringConvertible {
-    case onlyApplicableToStruct
-    case noStoredProperties
-    case noVarProperties
-}
-
-extension CoWMacroError {
-    var description: String {
-        switch self {
-        case .onlyApplicableToStruct:
-            return
-                "@CoW can only be applied to structs. Classes, enums, and actors are not supported."
-
-        case .noStoredProperties:
-            return
-                "@CoW requires at least one stored property. Add a 'var' property to your struct."
-
-        case .noVarProperties:
-            return
-                "@CoW requires at least one 'var' property. Change 'let' to 'var' or use 'private(set) var' for read-only properties."
-
-        }
-    }
 }

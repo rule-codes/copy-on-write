@@ -1,4 +1,4 @@
-import Copy_on_Write_Macro
+import Copy_on_Write
 import Testing
 
 private struct NaivePoint {
@@ -20,7 +20,7 @@ private struct NaivePoint {
 
     init(x: Int, y: Int) { storage = Storage(x: x, y: y) }
 
-    private mutating func ensureUnique() {
+    private mutating func unshare() {
         if !isKnownUniquelyReferenced(&storage) {
             storage = Storage(copying: storage)
         }
@@ -29,7 +29,7 @@ private struct NaivePoint {
     var x: Int {
         _read { yield storage.x }
         _modify {
-            ensureUnique()
+            unshare()
             yield &storage.x
         }
     }
@@ -37,7 +37,7 @@ private struct NaivePoint {
     var y: Int {
         _read { yield storage.y }
         _modify {
-            ensureUnique()
+            unshare()
             yield &storage.y
         }
     }
@@ -62,7 +62,7 @@ private struct NaiveOuter {
 
     init(inner: NaivePoint, label: Int) { storage = Storage(inner: inner, label: label) }
 
-    private mutating func ensureUnique() {
+    private mutating func unshare() {
         if !isKnownUniquelyReferenced(&storage) {
             storage = Storage(copying: storage)
         }
@@ -71,7 +71,7 @@ private struct NaiveOuter {
     var inner: NaivePoint {
         _read { yield storage.inner }
         _modify {
-            ensureUnique()
+            unshare()
             yield &storage.inner
         }
     }
@@ -79,7 +79,7 @@ private struct NaiveOuter {
     var label: Int {
         _read { yield storage.label }
         _modify {
-            ensureUnique()
+            unshare()
             yield &storage.label
         }
     }
@@ -104,7 +104,7 @@ private struct SafePoint {
 
     init(x: Int, y: Int) { storage = Storage(x: x, y: y) }
 
-    private mutating func ensureUnique() {
+    private mutating func unshare() {
         if !isKnownUniquelyReferenced(&storage) {
             storage = Storage(copying: storage)
         }
@@ -113,7 +113,7 @@ private struct SafePoint {
     var x: Int {
         _read { yield storage.x }
         _modify {
-            ensureUnique()
+            unshare()
             var value = storage.x
             yield &value
             storage.x = value
@@ -123,7 +123,7 @@ private struct SafePoint {
     var y: Int {
         _read { yield storage.y }
         _modify {
-            ensureUnique()
+            unshare()
             var value = storage.y
             yield &value
             storage.y = value
@@ -150,7 +150,7 @@ private struct SafeOuter {
 
     init(inner: SafePoint, label: Int) { storage = Storage(inner: inner, label: label) }
 
-    private mutating func ensureUnique() {
+    private mutating func unshare() {
         if !isKnownUniquelyReferenced(&storage) {
             storage = Storage(copying: storage)
         }
@@ -159,7 +159,7 @@ private struct SafeOuter {
     var inner: SafePoint {
         _read { yield storage.inner }
         _modify {
-            ensureUnique()
+            unshare()
             var value = storage.inner
             yield &value
             storage.inner = value
@@ -169,7 +169,7 @@ private struct SafeOuter {
     var label: Int {
         _read { yield storage.label }
         _modify {
-            ensureUnique()
+            unshare()
             var value = storage.label
             yield &value
             storage.label = value
@@ -192,7 +192,7 @@ private struct MacroOuter {
 private let iterations = 100_000
 
 @Suite(.serialized)
-struct ModifyPerformanceTests {
+struct `Modify Tests` {
     @Test(.timed(threshold: .milliseconds(50)))
     func `naive single-level unique mutation`() {
         var point = NaivePoint(x: 0, y: 0)
