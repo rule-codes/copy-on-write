@@ -1,7 +1,7 @@
 import SwiftCompilerPlugin
 import SwiftSyntax
 import SwiftSyntaxMacros
-import Type_Algebra_Syntax
+import Algebra_Shape_Macro_Support
 
 public struct CoWMacro {}
 
@@ -29,7 +29,7 @@ extension CoWMacro: MemberMacro {
             throw CoWMacroError.noVarProperties
         }
 
-        let wantsSendable = Type.Syntax.Conformance.contains("Sendable", in: structDecl)
+        let wantsSendable = Algebra.Shape.Syntax.Conformance.contains("Sendable", in: structDecl)
         let storageClass = try generateStorageClass(
             properties: varProperties,
             isSendable: wantsSendable
@@ -141,8 +141,8 @@ extension CoWPropertyMacro: AccessorMacro {
     }
 }
 
-private func extractStoredProperties(from structDecl: StructDeclSyntax) throws -> [Type.Syntax.Properties.Field] {
-    let analysis = Type.Syntax.Properties(structDecl)
+private func extractStoredProperties(from structDecl: StructDeclSyntax) throws -> [Algebra.Shape.Syntax.Properties.Field] {
+    let analysis = Algebra.Shape.Syntax.Properties(structDecl)
     guard analysis.diagnostics.isEmpty else {
         throw MacroExpansionErrorMessage("@CoW " + analysis.diagnostics.joined(separator: "; "))
     }
@@ -209,19 +209,19 @@ private func isOptionalType(_ type: TypeSyntax) -> Bool {
     return false
 }
 
-private func record(_ properties: [Type.Syntax.Properties.Field]) throws -> Type.Syntax.Record {
-    try Type.Syntax.Record(
+private func record(_ properties: [Algebra.Shape.Syntax.Properties.Field]) throws -> Algebra.Shape.Syntax.Record {
+    try Algebra.Shape.Syntax.Record(
         properties.map { property in
             .init(
                 property.name,
                 type: property.type.trimmedDescription,
-                initial: property.defaultValue?.trimmedDescription ?? (isOptionalType(property.type) ? "nil" : nil)
+                initial: property.initial?.trimmedDescription ?? (isOptionalType(property.type) ? "nil" : nil)
             )
         }
     )
 }
 
-private func generateStorageClass(properties: [Type.Syntax.Properties.Field], isSendable: Bool) throws -> DeclSyntax {
+private func generateStorageClass(properties: [Algebra.Shape.Syntax.Properties.Field], isSendable: Bool) throws -> DeclSyntax {
 
     let storageProperties = properties.map { prop -> String in
         "var \(prop.name): \(prop.type.trimmedDescription)"
@@ -253,13 +253,13 @@ private func generateStorageClass(properties: [Type.Syntax.Properties.Field], is
 }
 
 private func generateInitializer(
-    properties: [Type.Syntax.Properties.Field],
+    properties: [Algebra.Shape.Syntax.Properties.Field],
     structAccessLevel: String?
 ) throws -> DeclSyntax {
 
     let accessModifier = structAccessLevel.map { "\($0) " } ?? ""
 
-    let initialized = properties.filter { $0.isMutable || $0.defaultValue == nil }
+    let initialized = properties.filter { $0.isMutable || $0.initial == nil }
     let parameters = try record(initialized).parameters
     let storage = try record(properties.filter(\.isMutable))
     let construction = try storage.constructing("Storage", from: .product(storage.fields.map { .value($0.binding) }))
