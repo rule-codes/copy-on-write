@@ -1,5 +1,5 @@
+import Copy_on_Write
 import Copy_on_Write_Macro
-import Copy_on_Write_Macro_Plugin
 import Foundation
 import Testing
 
@@ -179,7 +179,7 @@ private struct SendableGatingOptedIn: Sendable {
     var value: Int
 }
 
-extension `CoWMacro Tests` {
+extension `Copy on Write Tests` {
     @Suite
     struct `Copy on Write Macro Tests` {
 
@@ -700,15 +700,15 @@ extension `CoWMacro Tests` {
     }
 }
 
-enum `CoWMacro Tests` {}
+enum `Copy on Write Tests` {}
 
-extension `CoWMacro Tests` {
+extension `Copy on Write Tests` {
     @Suite struct `Sendable Gating` {
         @Suite struct Unit {}
     }
 }
 
-extension `CoWMacro Tests`.`Sendable Gating`.Unit {
+extension `Copy on Write Tests`.`Sendable Gating`.Unit {
 
     private static func isSendableType<T>(_ type: T.Type) -> Bool { false }
     private static func isSendableType<T: Sendable>(_ type: T.Type) -> Bool { true }
@@ -735,14 +735,14 @@ private struct NestedModifyCostNaivePoint {
 }
 
 extension NestedModifyCostNaivePoint {
-    private mutating func ensureUnique() {
+    private mutating func unshare() {
         if !isKnownUniquelyReferenced(&storage) { storage = Storage(copying: storage) }
     }
 
     var x: Int {
         _read { yield storage.x }
         _modify {
-            ensureUnique()
+            unshare()
             yield &storage.x
         }
     }
@@ -759,14 +759,14 @@ private struct NestedModifyCostNaiveOuter {
 }
 
 extension NestedModifyCostNaiveOuter {
-    private mutating func ensureUnique() {
+    private mutating func unshare() {
         if !isKnownUniquelyReferenced(&storage) { storage = Storage(copying: storage) }
     }
 
     var inner: NestedModifyCostNaivePoint {
         _read { yield storage.inner }
         _modify {
-            ensureUnique()
+            unshare()
             yield &storage.inner
         }
     }
@@ -793,14 +793,14 @@ private struct NestedModifyCostNaiveArrayPoint {
 }
 
 extension NestedModifyCostNaiveArrayPoint {
-    private mutating func ensureUnique() {
+    private mutating func unshare() {
         if !isKnownUniquelyReferenced(&storage) { storage = Storage(copying: storage) }
     }
 
     var items: [Int] {
         _read { yield storage.items }
         _modify {
-            ensureUnique()
+            unshare()
             yield &storage.items
         }
     }
@@ -817,14 +817,14 @@ private struct NestedModifyCostNaiveArrayOuter {
 }
 
 extension NestedModifyCostNaiveArrayOuter {
-    private mutating func ensureUnique() {
+    private mutating func unshare() {
         if !isKnownUniquelyReferenced(&storage) { storage = Storage(copying: storage) }
     }
 
     var inner: NestedModifyCostNaiveArrayPoint {
         _read { yield storage.inner }
         _modify {
-            ensureUnique()
+            unshare()
             yield &storage.inner
         }
     }
@@ -867,14 +867,14 @@ private struct CopyCountingPoint {
 }
 
 extension CopyCountingPoint {
-    private mutating func ensureUnique() {
+    private mutating func unshare() {
         if !isKnownUniquelyReferenced(&storage) { storage = Storage(copying: storage) }
     }
 
     var x: Int {
         _read { yield storage.x }
         _modify {
-            ensureUnique()
+            unshare()
             yield &storage.x
         }
     }
@@ -891,14 +891,14 @@ private struct CopyCountingDirectYieldOuter {
 }
 
 extension CopyCountingDirectYieldOuter {
-    private mutating func ensureUnique() {
+    private mutating func unshare() {
         if !isKnownUniquelyReferenced(&storage) { storage = Storage(copying: storage) }
     }
 
     var inner: CopyCountingPoint {
         _read { yield storage.inner }
         _modify {
-            ensureUnique()
+            unshare()
             yield &storage.inner
         }
     }
@@ -915,14 +915,14 @@ private struct CopyCountingCopyOutOuter {
 }
 
 extension CopyCountingCopyOutOuter {
-    private mutating func ensureUnique() {
+    private mutating func unshare() {
         if !isKnownUniquelyReferenced(&storage) { storage = Storage(copying: storage) }
     }
 
     var inner: CopyCountingPoint {
         _read { yield storage.inner }
         _modify {
-            ensureUnique()
+            unshare()
             var value = storage.inner
             yield &value
             storage.inner = value
@@ -951,14 +951,14 @@ private struct CopyCountingArrayPoint {
 }
 
 extension CopyCountingArrayPoint {
-    private mutating func ensureUnique() {
+    private mutating func unshare() {
         if !isKnownUniquelyReferenced(&storage) { storage = Storage(copying: storage) }
     }
 
     var items: [Int] {
         _read { yield storage.items }
         _modify {
-            ensureUnique()
+            unshare()
             yield &storage.items
         }
     }
@@ -975,14 +975,14 @@ private struct CopyCountingArrayDirectYieldOuter {
 }
 
 extension CopyCountingArrayDirectYieldOuter {
-    private mutating func ensureUnique() {
+    private mutating func unshare() {
         if !isKnownUniquelyReferenced(&storage) { storage = Storage(copying: storage) }
     }
 
     var inner: CopyCountingArrayPoint {
         _read { yield storage.inner }
         _modify {
-            ensureUnique()
+            unshare()
             yield &storage.inner
         }
     }
@@ -999,14 +999,14 @@ private struct CopyCountingArrayCopyOutOuter {
 }
 
 extension CopyCountingArrayCopyOutOuter {
-    private mutating func ensureUnique() {
+    private mutating func unshare() {
         if !isKnownUniquelyReferenced(&storage) { storage = Storage(copying: storage) }
     }
 
     var inner: CopyCountingArrayPoint {
         _read { yield storage.inner }
         _modify {
-            ensureUnique()
+            unshare()
             var value = storage.inner
             yield &value
             storage.inner = value
@@ -1014,20 +1014,20 @@ extension CopyCountingArrayCopyOutOuter {
     }
 }
 
-extension `CoWMacro Tests` {
+extension `Copy on Write Tests` {
     @Suite struct `Nested Modify Cost` {
         @Suite struct `Edge Case` {}
     }
 }
 
-extension `CoWMacro Tests`.`Nested Modify Cost` {
+extension `Copy on Write Tests`.`Nested Modify Cost` {
     fileprivate static func seconds(_ duration: Duration) -> Double {
         let components = duration.components
         return Double(components.seconds) + Double(components.attoseconds) / 1e18
     }
 }
 
-extension `CoWMacro Tests`.`Nested Modify Cost`.`Edge Case` {
+extension `Copy on Write Tests`.`Nested Modify Cost`.`Edge Case` {
     @Test
     func `nested unique mutation spurious inner storage copy count is deterministic`() {
         let iterations = 25
@@ -1091,8 +1091,8 @@ extension `CoWMacro Tests`.`Nested Modify Cost`.`Edge Case` {
         #expect(macroResult == iterations - 1)
 
         let ratio =
-            `CoWMacro Tests`.`Nested Modify Cost`.seconds(macroDuration)
-            / `CoWMacro Tests`.`Nested Modify Cost`.seconds(naiveDuration)
+            `Copy on Write Tests`.`Nested Modify Cost`.seconds(macroDuration)
+            / `Copy on Write Tests`.`Nested Modify Cost`.seconds(naiveDuration)
         print(
             "[informational] nested unique mutation: macro-generated took \(ratio)x the naive baseline"
         )
@@ -1173,8 +1173,8 @@ extension `CoWMacro Tests`.`Nested Modify Cost`.`Edge Case` {
         #expect(macroCount == iterations)
 
         let ratio =
-            `CoWMacro Tests`.`Nested Modify Cost`.seconds(macroDuration)
-            / `CoWMacro Tests`.`Nested Modify Cost`.seconds(naiveDuration)
+            `Copy on Write Tests`.`Nested Modify Cost`.seconds(macroDuration)
+            / `Copy on Write Tests`.`Nested Modify Cost`.seconds(naiveDuration)
         print(
             "[informational] nested collection append: macro-generated took \(ratio)x the naive baseline"
         )

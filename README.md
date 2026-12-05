@@ -9,6 +9,6 @@ Use this package when a struct is copied far more often than it is changed, and 
 - Mutating a nested `@CoW` value in place, such as `outer.inner.value = 1`, goes straight through to the inner storage. It does not copy the inner value out and back.
 - `isIdentical(to:)` compares storage identity, not contents. Two values built separately with the same fields are not identical, and a copy stops being identical to its source as soon as either is mutated.
 - The macro writes the struct's only initializer, with the struct's own access level, or `fileprivate` for a `private` struct. It takes every `var` and every `let` without a default. A `var` with a default keeps it as the parameter's default, and an optional `var` without one defaults to nil.
-- The struct must have at least one stored `var`, no initializer of its own, and no property named `Storage`, `storage`, `ensureUnique` or `isIdentical`. Anything else is a compile error.
+- The struct must have at least one stored `var`, no initializer of its own, and no property named `Storage`, `storage`, `unshare` or `isIdentical`. Anything else is a compile error.
 - The storage is `Sendable` only when the struct declares `Sendable`, and then every `var` property's type must be `Sendable` or the struct doesn't compile.
 - Swift can't synthesize `Equatable`, `Hashable` or `Codable` for the struct, because its stored state is the storage reference. Write them yourself over the properties.
