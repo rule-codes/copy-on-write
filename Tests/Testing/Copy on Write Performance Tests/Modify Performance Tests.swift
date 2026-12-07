@@ -196,7 +196,7 @@ struct `Modify Tests` {
     @Test(.timed(threshold: .milliseconds(50)))
     func `naive single-level unique mutation`() {
         var point = NaivePoint(x: 0, y: 0)
-        (0..<iterations).forEach { i in
+        for i in 0..<iterations {
             point.x = i
         }
         #expect(point.x == iterations - 1)
@@ -205,7 +205,7 @@ struct `Modify Tests` {
     @Test(.timed(threshold: .milliseconds(50)))
     func `safe single-level unique mutation`() {
         var point = SafePoint(x: 0, y: 0)
-        (0..<iterations).forEach { i in
+        for i in 0..<iterations {
             point.x = i
         }
         #expect(point.x == iterations - 1)
@@ -215,7 +215,7 @@ struct `Modify Tests` {
     func `naive single-level shared mutation`() {
         var point = NaivePoint(x: 0, y: 0)
         var copies: [NaivePoint] = []
-        (0..<iterations).forEach { i in
+        for i in 0..<iterations {
             let copy = point
             point.x = i
             copies.append(copy)
@@ -228,7 +228,7 @@ struct `Modify Tests` {
     func `safe single-level shared mutation`() {
         var point = SafePoint(x: 0, y: 0)
         var copies: [SafePoint] = []
-        (0..<iterations).forEach { i in
+        for i in 0..<iterations {
             let copy = point
             point.x = i
             copies.append(copy)
@@ -240,7 +240,7 @@ struct `Modify Tests` {
     @Test(.timed(threshold: .milliseconds(50)))
     func `naive nested unique mutation`() {
         var outer = NaiveOuter(inner: NaivePoint(x: 0, y: 0), label: 0)
-        (0..<iterations).forEach { i in
+        for i in 0..<iterations {
             outer.inner.x = i
         }
         #expect(outer.inner.x == iterations - 1)
@@ -249,7 +249,7 @@ struct `Modify Tests` {
     @Test(.timed(threshold: .milliseconds(50)))
     func `safe nested unique mutation`() {
         var outer = SafeOuter(inner: SafePoint(x: 0, y: 0), label: 0)
-        (0..<iterations).forEach { i in
+        for i in 0..<iterations {
             outer.inner.x = i
         }
         #expect(outer.inner.x == iterations - 1)
@@ -259,7 +259,7 @@ struct `Modify Tests` {
     func `naive nested shared mutation`() {
         var outer = NaiveOuter(inner: NaivePoint(x: 0, y: 0), label: 0)
         var copies: [NaiveOuter] = []
-        (0..<iterations).forEach { i in
+        for i in 0..<iterations {
             let copy = outer
             outer.inner.x = i
             copies.append(copy)
@@ -272,7 +272,7 @@ struct `Modify Tests` {
     func `safe nested shared mutation`() {
         var outer = SafeOuter(inner: SafePoint(x: 0, y: 0), label: 0)
         var copies: [SafeOuter] = []
-        (0..<iterations).forEach { i in
+        for i in 0..<iterations {
             let copy = outer
             outer.inner.x = i
             copies.append(copy)
@@ -304,7 +304,7 @@ struct `Modify Tests` {
     @Test(.timed(threshold: .milliseconds(50)))
     func `macro-generated nested unique mutation`() {
         var outer = MacroOuter(inner: MacroInner(x: 0, y: 0), label: 0)
-        (0..<iterations).forEach { i in
+        for i in 0..<iterations {
             outer.inner.x = i
         }
         #expect(outer.inner.x == iterations - 1)

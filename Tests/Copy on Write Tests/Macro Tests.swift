@@ -641,7 +641,7 @@ extension `Copy on Write Tests` {
         func `Repeated nested mutations maintain correctness`() {
             var outer = Outer(inner: Inner(value: 0), label: "counter")
 
-            (1...100).forEach { i in
+            for i in 1...100 {
                 outer.inner.value = i
             }
 
@@ -1035,7 +1035,7 @@ extension `Copy on Write Tests`.`Nested Modify Cost`.`Edge Case` {
         var directYieldOuter = CopyCountingDirectYieldOuter(
             inner: CopyCountingPoint(x: 0, counter: directYieldCounter)
         )
-        (0..<iterations).forEach { i in directYieldOuter.inner.x = i }
+        for i in 0..<iterations { directYieldOuter.inner.x = i }
         #expect(directYieldOuter.inner.x == iterations - 1)
         #expect(
             directYieldCounter.count == 0,
@@ -1050,7 +1050,7 @@ extension `Copy on Write Tests`.`Nested Modify Cost`.`Edge Case` {
         var copyOutOuter = CopyCountingCopyOutOuter(
             inner: CopyCountingPoint(x: 0, counter: copyOutCounter)
         )
-        (0..<iterations).forEach { i in copyOutOuter.inner.x = i }
+        for i in 0..<iterations { copyOutOuter.inner.x = i }
         #expect(copyOutOuter.inner.x == iterations - 1)
         #expect(
             copyOutCounter.count == iterations,
@@ -1069,14 +1069,14 @@ extension `Copy on Write Tests`.`Nested Modify Cost`.`Edge Case` {
         let clock = ContinuousClock()
 
         var warmupNaive = NestedModifyCostNaiveOuter(inner: NestedModifyCostNaivePoint(x: 0))
-        (0..<2_000).forEach { i in warmupNaive.inner.x = i }
+        for i in 0..<2_000 { warmupNaive.inner.x = i }
         var warmupMacro = NestedModifyCostMacroOuter(inner: NestedModifyCostMacroInner(x: 0))
-        (0..<2_000).forEach { i in warmupMacro.inner.x = i }
+        for i in 0..<2_000 { warmupMacro.inner.x = i }
 
         var naiveResult = 0
         let naiveDuration = clock.measure {
             var outer = NestedModifyCostNaiveOuter(inner: NestedModifyCostNaivePoint(x: 0))
-            (0..<iterations).forEach { i in outer.inner.x = i }
+            for i in 0..<iterations { outer.inner.x = i }
             naiveResult = outer.inner.x
         }
         #expect(naiveResult == iterations - 1)
@@ -1084,7 +1084,7 @@ extension `Copy on Write Tests`.`Nested Modify Cost`.`Edge Case` {
         var macroResult = 0
         let macroDuration = clock.measure {
             var outer = NestedModifyCostMacroOuter(inner: NestedModifyCostMacroInner(x: 0))
-            (0..<iterations).forEach { i in outer.inner.x = i }
+            for i in 0..<iterations { outer.inner.x = i }
             macroResult = outer.inner.x
         }
         #expect(macroResult == iterations - 1)
@@ -1107,7 +1107,7 @@ extension `Copy on Write Tests`.`Nested Modify Cost`.`Edge Case` {
             var directYieldOuter = CopyCountingArrayDirectYieldOuter(
                 inner: CopyCountingArrayPoint(items: [], counter: directYieldCounter)
             )
-            (0..<iterations).forEach { i in directYieldOuter.inner.items.append(i) }
+            for i in 0..<iterations { directYieldOuter.inner.items.append(i) }
             #expect(directYieldOuter.inner.items.count == iterations)
             #expect(
                 directYieldCounter.count == 0,
@@ -1122,7 +1122,7 @@ extension `Copy on Write Tests`.`Nested Modify Cost`.`Edge Case` {
             var copyOutOuter = CopyCountingArrayCopyOutOuter(
                 inner: CopyCountingArrayPoint(items: [], counter: copyOutCounter)
             )
-            (0..<iterations).forEach { i in copyOutOuter.inner.items.append(i) }
+            for i in 0..<iterations { copyOutOuter.inner.items.append(i) }
             #expect(copyOutOuter.inner.items.count == iterations)
             #expect(
                 copyOutCounter.count == iterations,
@@ -1145,18 +1145,18 @@ extension `Copy on Write Tests`.`Nested Modify Cost`.`Edge Case` {
         var warmupNaive = NestedModifyCostNaiveArrayOuter(
             inner: NestedModifyCostNaiveArrayPoint(items: [])
         )
-        (0..<200).forEach { i in warmupNaive.inner.items.append(i) }
+        for i in 0..<200 { warmupNaive.inner.items.append(i) }
         var warmupMacro = NestedModifyCostMacroArrayOuter(
             inner: NestedModifyCostMacroArrayInner(items: [])
         )
-        (0..<200).forEach { i in warmupMacro.inner.items.append(i) }
+        for i in 0..<200 { warmupMacro.inner.items.append(i) }
 
         var naiveCount = 0
         let naiveDuration = clock.measure {
             var outer = NestedModifyCostNaiveArrayOuter(
                 inner: NestedModifyCostNaiveArrayPoint(items: [])
             )
-            (0..<iterations).forEach { i in outer.inner.items.append(i) }
+            for i in 0..<iterations { outer.inner.items.append(i) }
             naiveCount = outer.inner.items.count
         }
         #expect(naiveCount == iterations)
@@ -1166,7 +1166,7 @@ extension `Copy on Write Tests`.`Nested Modify Cost`.`Edge Case` {
             var outer = NestedModifyCostMacroArrayOuter(
                 inner: NestedModifyCostMacroArrayInner(items: [])
             )
-            (0..<iterations).forEach { i in outer.inner.items.append(i) }
+            for i in 0..<iterations { outer.inner.items.append(i) }
             macroCount = outer.inner.items.count
         }
         #expect(macroCount == iterations)
