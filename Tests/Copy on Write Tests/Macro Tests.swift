@@ -1180,7 +1180,6 @@ extension `Copy on Write Tests`.`Nested Modify Cost`.`Edge Case` {
     }
 }
 
-// These are application policies, independent of the CoW representation.
 extension CodablePerson: Codable {
     private enum CodingKeys: String, CodingKey { case name, age }
     init(from decoder: any Decoder) throws {

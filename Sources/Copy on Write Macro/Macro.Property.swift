@@ -3,7 +3,7 @@ import SwiftSyntaxMacros
 
 extension Macro {
 
-    public struct Property {}
+    @frozen public struct Property {}
 }
 
 extension Macro.Property: AccessorMacro {

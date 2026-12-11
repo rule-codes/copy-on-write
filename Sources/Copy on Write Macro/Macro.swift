@@ -3,7 +3,7 @@ import SwiftCompilerPlugin
 import SwiftSyntax
 import SwiftSyntaxMacros
 
-public struct Macro {}
+@frozen public struct Macro {}
 
 extension Macro: MemberMacro {
     public static func expansion(
