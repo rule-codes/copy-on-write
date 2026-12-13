@@ -25,9 +25,8 @@ private struct Row {
     var label: String
 }
 
-enum `Storage Tests` {}
-
-extension `Storage Tests` {
+@Suite
+enum `Storage Tests` {
     static func storage(of value: Any) -> ObjectIdentifier? {
         Mirror(reflecting: value).children.first { $0.label == "storage" }.map { ObjectIdentifier($0.value as AnyObject) }
     }
@@ -43,7 +42,9 @@ extension `Storage Tests` {
         .map(\.description)
         .joined(separator: "\n")
     }
+}
 
+extension `Storage Tests` {
     @Suite
     struct `Copy on write storage` {
         @Test
