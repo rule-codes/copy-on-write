@@ -26,7 +26,7 @@ let package = Package(
         .macro(
             name: "Copy on Write Macro",
             dependencies: [
-                .product(name: "Algebra Shape Macro Support", package: "algebra"),
+                .product(name: "Algebra Shape Syntax", package: "algebra"),
                 .product(name: "SwiftSyntax", package: "swift-syntax"),
                 .product(name: "SwiftSyntaxMacros", package: "swift-syntax"),
                 .product(name: "SwiftCompilerPlugin", package: "swift-syntax"),
