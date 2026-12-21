@@ -4,6 +4,13 @@ Use this package when a struct is copied far more often than it is changed, and 
 
 Class: atom.
 
+Licence: AGPL 3.0 only, or the [commercial licence](https://rule.codes/licence), from €1,000 a year.
+
+## Install
+
+- `.package(url: "https://github.com/rule-codes/copy-on-write", branch: "main")`
+- `.product(name: "Copy on Write", package: "copy-on-write")`
+
 ## Products
 
 - `Copy on Write` (library)
