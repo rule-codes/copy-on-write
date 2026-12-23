@@ -28,7 +28,9 @@ private struct Row {
 @Suite
 enum `Storage Tests` {
     static func storage(of value: Any) -> ObjectIdentifier? {
-        Mirror(reflecting: value).children.first { $0.label == "storage" }.map { ObjectIdentifier($0.value as AnyObject) }
+        Mirror(reflecting: value).children.first { $0.label == "storage" }
+            .flatMap { Mirror(reflecting: $0.value).children.first }
+            .map { ObjectIdentifier($0.value as AnyObject) }
     }
 
     static func expansion(_ source: String) throws -> String {
@@ -41,6 +43,18 @@ enum `Storage Tests` {
         )
         .map(\.description)
         .joined(separator: "\n")
+    }
+
+    static func attributes(_ source: String) throws -> Int {
+        let declaration = try #require(Parser.parse(source: source).statements.first?.item.as(StructDeclSyntax.self))
+        let member = try #require(declaration.memberBlock.members.first)
+        return try Macro.expansion(
+            of: AttributeSyntax(attributeName: IdentifierTypeSyntax(name: .identifier("CoW"))),
+            attachedTo: declaration,
+            providingAttributesFor: member.decl,
+            in: BasicMacroExpansionContext()
+        )
+        .count
     }
 }
 
@@ -129,9 +143,21 @@ extension `Storage Tests` {
                 "struct S { let a: Int }",
                 "struct S { static var a = 0 }",
                 "struct S { var a: Int\n init() { a = 0 } }",
-                "struct S { var Storage: Int }",
                 "struct S { var storage: Int }",
-                "struct S { var unshare: Int }",
+                "struct S { var _cowDefault0: Int }",
+                "struct S { var a: Int, b: Int }",
+                "struct S { weak var a: C? }",
+                "struct S { unowned var a: C }",
+                "@MainActor struct S { nonisolated var a: Int = 0 }",
+                "struct S: ~Copyable { var a: Int }",
+                "struct S { @W var a: Int }",
+                "struct S { @B var a: Int }",
+                "struct S { var a: some Equatable = 1 }",
+                "struct S { var a: Int = #line }",
+                "struct S { var a: String = \"at \\(#file)\" }",
+                "struct S: Codable { var a: Int }",
+                "struct S: Decodable { var a: Int }",
+                "struct S: Swift.Encodable { var a: Int }",
                 "struct S { var isIdentical: Int }",
                 "enum S { case a }",
             ]
@@ -151,13 +177,26 @@ extension `Storage Tests` {
         }
 
         @Test
-        func `a Sendable struct requires every var property to be Sendable`() throws {
+        func `a Sendable struct requires its stored fields to be Sendable`() throws {
             let sendable = try `Storage Tests`.expansion("struct S: Sendable { let id: Int\n var a: Int\n var b: [String] }")
-            #expect(sendable.contains("@unchecked Sendable"))
-            #expect(sendable.contains("requireSendable((Int).self)"), "\(sendable)")
-            #expect(sendable.contains("requireSendable(([String]).self)"), "\(sendable)")
+            #expect(sendable.contains("struct _CoWFields: Swift::Sendable"), "\(sendable)")
+            let unchecked = try `Storage Tests`.expansion("struct S: @unchecked Sendable { var a: C }")
+            #expect(!unchecked.contains("Sendable"), "\(unchecked)")
             let plain = try `Storage Tests`.expansion("struct S { var a: Int }")
             #expect(!plain.contains("Sendable"))
+        }
+
+        @Test
+        func `a type written as Optional gets no nil default, as it may be the user's own type`() throws {
+            let expansion = try `Storage Tests`.expansion("struct S { var x: Optional<Int> }")
+            #expect(expansion.contains("init(x: Optional<Int>)"), "\(expansion)")
+        }
+
+        @Test
+        func `an accessor is attached only where the struct is accepted`() throws {
+            #expect(try `Storage Tests`.attributes("struct S { var a: Int }") == 1)
+            #expect(try `Storage Tests`.attributes("struct S { weak var a: C? }") == 0)
+            #expect(try `Storage Tests`.attributes("struct S { var a: Int { _read { yield 1 } }\n var b: Int }") == 0)
         }
     }
 }

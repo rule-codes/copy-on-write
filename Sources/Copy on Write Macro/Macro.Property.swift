@@ -21,7 +21,7 @@ extension Macro.Property: AccessorMacro {
 
         let read: AccessorDeclSyntax = """
             _read {
-                yield storage.\(raw: identifier)
+                yield storage.value.\(raw: identifier)
             }
             """
         guard varDecl.bindingSpecifier.tokenKind != .keyword(.let) else { return [read] }
@@ -29,8 +29,7 @@ extension Macro.Property: AccessorMacro {
             read,
             """
             _modify {
-                unshare()
-                yield &storage.\(raw: identifier)
+                yield &storage.value.\(raw: identifier)
             }
             """,
         ]

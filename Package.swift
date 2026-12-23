@@ -20,6 +20,7 @@ let package = Package(
     ],
     dependencies: [
         .package(url: "https://github.com/rule-codes/algebra", branch: "main", traits: [.defaults, "Syntax"]),
+        .package(url: "https://github.com/rule-codes/ownership", branch: "main"),
         .package(url: "https://github.com/swiftlang/swift-syntax.git", "604.0.0"..<"605.0.0"),
     ],
     targets: [
@@ -34,7 +35,10 @@ let package = Package(
         ),
         .target(
             name: "Copy on Write",
-            dependencies: [.target(name: "Copy on Write Macro")]
+            dependencies: [
+                .target(name: "Copy on Write Macro"),
+                .product(name: "Ownership", package: "ownership"),
+            ]
         ),
         .testTarget(
             name: "Copy on Write Tests",

@@ -1,21 +1,21 @@
 @attached(
     member,
-    names: named(Storage),
+    names: named(_CoWFields),
     named(storage),
-    named(unshare),
     named(init),
-    named(isIdentical)
+    named(isIdentical),
+    arbitrary
 )
 @attached(memberAttribute)
 public macro `Copy on Write`() = #externalMacro(module: "Copy_on_Write_Macro", type: "Macro")
 
 @attached(
     member,
-    names: named(Storage),
+    names: named(_CoWFields),
     named(storage),
-    named(unshare),
     named(init),
-    named(isIdentical)
+    named(isIdentical),
+    arbitrary
 )
 @attached(memberAttribute)
 public macro CoW() = #externalMacro(module: "Copy_on_Write_Macro", type: "Macro")

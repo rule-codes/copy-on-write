@@ -168,8 +168,15 @@ private struct OuterWithArray {
     var name: String
 }
 
+private final class SendableGatingReference {}
+
 @CoW
 private struct SendableGatingOptedOut {
+    var value: SendableGatingReference
+}
+
+@CoW
+private struct SendableGatingUndeclared {
     var value: Int
 }
 
@@ -713,8 +720,13 @@ extension `Copy on Write Tests`.`Sendable Gating`.Unit {
     private static func isSendableType<T: Sendable>(_ type: T.Type) -> Bool { true }
 
     @Test
-    func `struct without a Sendable declaration is not Sendable`() {
+    func `struct holding a non-Sendable value is not Sendable`() {
         #expect(!Self.isSendableType(SendableGatingOptedOut.self))
+    }
+
+    @Test
+    func `struct of Sendable values is inferred Sendable as a plain struct is`() {
+        #expect(Self.isSendableType(SendableGatingUndeclared.self))
     }
 
     @Test
