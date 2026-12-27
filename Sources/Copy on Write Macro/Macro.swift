@@ -35,17 +35,19 @@ extension Macro: MemberMacro {
 
         let fields = generateFields(varProperties, in: structDecl, isFrozen: isFrozen)
 
-        let storageProperty: DeclSyntax = "private var storage: Ownership::Ownership.Box<Self._CoWFields>"
+        let storageProperty: DeclSyntax = parsed("private var storage: Ownership::Ownership.Box<Self._CoWFields>")
 
         let initializer = try generateInitializer(properties: properties, in: structDecl)
 
         let structAccessLevel = extractAccessLevel(from: structDecl.modifiers)
         let isIdenticalAccess = structAccessLevel.map { "\($0) " } ?? ""
-        let isIdentical: DeclSyntax = """
-            \(raw: isIdenticalAccess)func isIdentical(to other: Self) -> Swift::Bool {
+        let isIdentical: DeclSyntax = parsed(
+            """
+            \(isIdenticalAccess)func isIdentical(to other: Self) -> Swift::Bool {
                 storage.identity == other.storage.identity
             }
             """
+        )
 
         return [fields, storageProperty] + initializer + [isIdentical]
     }
@@ -67,7 +69,7 @@ extension Macro: MemberAttributeMacro {
             return []
         }
 
-        do throws(MacroExpansionErrorMessage) {
+        do throws(Macro.Error) {
             _ = try extractStoredProperties(from: structDecl)
         } catch {
             return []
@@ -86,17 +88,17 @@ private func isStoredInstance(_ varDecl: VariableDeclSyntax) -> Bool {
 
 private func extractStoredProperties(
     from structDecl: StructDeclSyntax
-) throws(MacroExpansionErrorMessage) -> [Algebra.Shape.Syntax.Properties.Field] {
+) throws(Macro.Error) -> [Algebra.Shape.Syntax.Properties.Field] {
     let analysis = Algebra.Shape.Syntax.Properties(structDecl)
     guard analysis.diagnostics.isEmpty else {
-        throw MacroExpansionErrorMessage("@CoW " + analysis.diagnostics.joined(separator: "; "))
+        throw .unsupported(analysis.diagnostics.joined(separator: "; "))
     }
     guard !analysis.hasCustomInitializer else {
-        throw MacroExpansionErrorMessage("@CoW owns initialization of its backing storage; custom initializers are not supported.")
+        throw .customInitializer
     }
     let reserved: Set<String> = ["storage", "isIdentical"]
     guard analysis.fields.allSatisfy({ !reserved.contains($0.name) && !$0.name.hasPrefix("_cow") }) else {
-        throw MacroExpansionErrorMessage("@CoW stored properties collide with its generated storage members.")
+        throw .reservedName
     }
     try refuseUnsupported(conformancesOf: structDecl)
     for field in analysis.fields {
@@ -107,12 +109,10 @@ private func extractStoredProperties(
 
 private func refuseUnsupported(
     conformancesOf structDecl: StructDeclSyntax
-) throws(MacroExpansionErrorMessage) {
+) throws(Macro.Error) {
     for inherited in structDecl.inheritanceClause?.inheritedTypes ?? [] {
         if inherited.type.is(SuppressedTypeSyntax.self) {
-            throw MacroExpansionErrorMessage(
-                "@CoW shares storage between copies, so it does not support `\(inherited.type.trimmedDescription)` structs."
-            )
+            throw .suppressedConformance(inherited.type.trimmedDescription)
         }
     }
     let encodes = structDecl.memberBlock.members.contains {
@@ -122,9 +122,7 @@ private func refuseUnsupported(
         conforms(structDecl, to: "Codable") || conforms(structDecl, to: "Decodable")
         || (conforms(structDecl, to: "Encodable") && !encodes)
     guard !synthesizes else {
-        throw MacroExpansionErrorMessage(
-            "@CoW cannot synthesize Codable over its storage; write the conformance by hand in an extension."
-        )
+        throw .synthesizedCodable
     }
 }
 
@@ -134,32 +132,28 @@ private func conforms(_ structDecl: StructDeclSyntax, to name: String) -> Bool {
 
 private func refuseUnsupported(
     _ field: Algebra.Shape.Syntax.Properties.Field
-) throws(MacroExpansionErrorMessage) {
+) throws(Macro.Error) {
     let name = field.name
     guard !field.type.tokens(viewMode: .sourceAccurate).contains(where: { $0.tokenKind == .keyword(.some) }) else {
-        throw MacroExpansionErrorMessage("@CoW does not support the opaque type of stored property `\(name)`.")
+        throw .opaqueType(property: name)
     }
     guard field.isMutable else { return }
     guard field.declaration.bindings.count == 1 else {
-        throw MacroExpansionErrorMessage("@CoW requires one `var` declaration for each stored property.")
+        throw .sharedDeclaration
     }
     for modifier in field.declaration.modifiers where ["weak", "unowned", "nonisolated"].contains(modifier.name.text) {
-        throw MacroExpansionErrorMessage("@CoW does not support `\(modifier.name.text)` stored property `\(name)`.")
+        throw .modifier(modifier.name.text, property: name)
     }
     let supported: Set<String> = ["available", "usableFromInline", "preconcurrency", "exclusivity", "MainActor"]
     for element in field.declaration.attributes {
         guard let attribute = element.as(AttributeSyntax.self),
             supported.contains(attribute.attributeName.trimmedDescription)
         else {
-            throw MacroExpansionErrorMessage(
-                "@CoW does not support property wrappers, result builders or other attributes on stored property `\(name)`."
-            )
+            throw .attribute(property: name)
         }
     }
     if let initial = field.initial, readsSourceLocation(initial) {
-        throw MacroExpansionErrorMessage(
-            "@CoW does not support a source location literal as the default of stored property `\(name)`."
-        )
+        throw .sourceLocation(property: name)
     }
 }
 
@@ -219,8 +213,10 @@ private func generateFields(
     }.joined(separator: "\n    ")
 
     let isUnchecked =
-        structDecl.inheritanceClause?.inheritedTypes.contains {
-            $0.type.trimmedDescription.hasPrefix("@unchecked")
+        structDecl.inheritanceClause?.inheritedTypes.contains { inherited in
+            inherited.type.as(AttributedTypeSyntax.self)?.attributes.contains {
+                $0.as(AttributeSyntax.self)?.attributeName.trimmedDescription == "unchecked"
+            } ?? false
         } ?? false
     var conformances: [String] = []
     if !isUnchecked && (conforms(structDecl, to: "Sendable") || conforms(structDecl, to: "Error")) {
@@ -240,11 +236,13 @@ private func generateFields(
     let inheritance = conformances.isEmpty ? "" : ": " + conformances.joined(separator: ", ")
     let access = isFrozen ? "@usableFromInline\n" : "private "
 
-    return """
-        \(raw: access)struct _CoWFields\(raw: inheritance) {
-            \(raw: declarations)
+    return parsed(
+        """
+        \(access)struct _CoWFields\(inheritance) {
+            \(declarations)
         }
         """
+    )
 }
 
 private func isStandardLibrary(_ node: Syntax, generics: Set<String>) -> Bool {
@@ -328,7 +326,7 @@ private func argumentLabel(of name: String) -> String {
 private func generateInitializer(
     properties: [Algebra.Shape.Syntax.Properties.Field],
     in structDecl: StructDeclSyntax
-) throws(MacroExpansionErrorMessage) -> [DeclSyntax] {
+) throws(Macro.Error) -> [DeclSyntax] {
 
     let initialized = properties.filter { $0.isMutable || $0.initial == nil }
     let level = initializerAccessLevel(of: structDecl, parameters: initialized)
@@ -344,12 +342,14 @@ private func generateInitializer(
         if isExposed, let expression = property.initial, !isLiteral(expression) {
             let helper = "_cowDefault\(index)"
             helpers.append(
-                """
-                @usableFromInline
-                static var \(raw: helper): \(raw: type) {
-                    \(raw: expression.trimmedDescription)
-                }
-                """
+                parsed(
+                    """
+                    @usableFromInline
+                    static var \(helper): \(type) {
+                        \(expression.trimmedDescription)
+                    }
+                    """
+                )
             )
             initial = "Self.\(helper)"
         }
@@ -371,7 +371,7 @@ private func generateInitializer(
     do {
         parameters = try Algebra.Shape.Syntax.Record(fields).parameters
     } catch {
-        throw MacroExpansionErrorMessage(String(describing: error))
+        throw .unsupported(String(describing: error))
     }
 
     let construction = properties.filter(\.isMutable).map { property in
@@ -381,11 +381,17 @@ private func generateInitializer(
         "self.\(property.name) = \(bindings[property.name] ?? property.name)"
     }.joined(separator: "\n")
 
-    let initializer: DeclSyntax = """
-        \(raw: accessModifier)init(\(raw: parameters)) {
-            self.storage = Ownership::Ownership.Box(Self._CoWFields(\(raw: construction)))
-            \(raw: constants)
+    let initializer: DeclSyntax = parsed(
+        """
+        \(accessModifier)init(\(parameters)) {
+            self.storage = Ownership::Ownership.Box(Self._CoWFields(\(construction)))
+            \(constants)
         }
         """
+    )
     return helpers + [initializer]
+}
+
+func parsed<Node: ExpressibleByStringLiteral>(_ source: String) -> Node where Node.StringLiteralType == String {
+    Node(stringLiteral: source)
 }

@@ -2,7 +2,7 @@ import Copy_on_Write
 import Testing
 
 private struct NaivePoint {
-    private final class Storage: @unchecked Sendable {
+    private final class Storage {
         var x: Int
         var y: Int
 
@@ -44,7 +44,7 @@ private struct NaivePoint {
 }
 
 private struct NaiveOuter {
-    private final class Storage: @unchecked Sendable {
+    private final class Storage {
         var inner: NaivePoint
         var label: Int
 
@@ -86,7 +86,7 @@ private struct NaiveOuter {
 }
 
 private struct SafePoint {
-    private final class Storage: @unchecked Sendable {
+    private final class Storage {
         var x: Int
         var y: Int
 
@@ -132,7 +132,7 @@ private struct SafePoint {
 }
 
 private struct SafeOuter {
-    private final class Storage: @unchecked Sendable {
+    private final class Storage {
         var inner: SafePoint
         var label: Int
 

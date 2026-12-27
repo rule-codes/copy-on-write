@@ -19,19 +19,23 @@ extension Macro.Property: AccessorMacro {
             return []
         }
 
-        let read: AccessorDeclSyntax = """
+        let read: AccessorDeclSyntax = parsed(
+            """
             _read {
-                yield storage.value.\(raw: identifier)
+                yield storage.value.\(identifier)
             }
             """
+        )
         guard varDecl.bindingSpecifier.tokenKind != .keyword(.let) else { return [read] }
         return [
             read,
-            """
-            _modify {
-                yield &storage.value.\(raw: identifier)
-            }
-            """,
+            parsed(
+                """
+                _modify {
+                    yield &storage.value.\(identifier)
+                }
+                """
+            ),
         ]
     }
 }

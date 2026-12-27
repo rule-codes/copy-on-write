@@ -45,6 +45,16 @@ enum `Storage Tests` {
         .joined(separator: "\n")
     }
 
+    static func accessors(_ source: String) throws -> [String] {
+        let declaration = try #require(Parser.parse(source: source).statements.first?.item.as(VariableDeclSyntax.self))
+        return try Macro.Property.expansion(
+            of: AttributeSyntax(attributeName: IdentifierTypeSyntax(name: .identifier("_CoWProperty"))),
+            providingAccessorsOf: declaration,
+            in: BasicMacroExpansionContext()
+        )
+        .map(\.trimmedDescription)
+    }
+
     static func attributes(_ source: String) throws -> Int {
         let declaration = try #require(Parser.parse(source: source).statements.first?.item.as(StructDeclSyntax.self))
         let member = try #require(declaration.memberBlock.members.first)
@@ -184,6 +194,100 @@ extension `Storage Tests` {
             #expect(!unchecked.contains("Sendable"), "\(unchecked)")
             let plain = try `Storage Tests`.expansion("struct S { var a: Int }")
             #expect(!plain.contains("Sendable"))
+        }
+
+        @Test(
+            arguments: [
+                ("struct S: @unchecked Sendable { var a: C }", "struct _CoWFields {"),
+                ("struct S: @preconcurrency @unchecked Sendable { var a: C }", "struct _CoWFields {"),
+                ("struct S: @preconcurrency Sendable { var a: C }", "struct _CoWFields: Swift::Sendable {"),
+            ]
+        )
+        func `an unchecked conformance asks nothing of the stored fields, in any order of attributes`(
+            source: String,
+            expected: String
+        ) throws {
+            #expect(try `Storage Tests`.expansion(source).contains(expected))
+        }
+
+        @Test
+        func `the members and accessors are generated in full`() throws {
+            #expect(
+                try `Storage Tests`.expansion("public struct S: Hashable { public let id: Int\n public var a: Int = f() }") == """
+                    private struct _CoWFields: Swift::Hashable {
+                        var a: Int
+                    }
+                    private var storage: Ownership::Ownership.Box<Self._CoWFields>
+                    @usableFromInline
+                    static var _cowDefault1: Int {
+                        f()
+                    }
+                    public init(id: Int, a: Int = Self._cowDefault1) {
+                        self.storage = Ownership::Ownership.Box(Self._CoWFields(a: a))
+                        self.id = id
+                    }
+                    public func isIdentical(to other: Self) -> Swift::Bool {
+                        storage.identity == other.storage.identity
+                    }
+                    """
+            )
+            #expect(
+                try `Storage Tests`.accessors("var a: Int") == [
+                    "_read {\n    yield storage.value.a\n}", "_modify {\n    yield &storage.value.a\n}",
+                ]
+            )
+            #expect(try `Storage Tests`.accessors("let a: Int") == ["_read {\n    yield storage.value.a\n}"])
+            #expect(try `Storage Tests`.accessors("var (a, b): (Int, Int)").isEmpty)
+        }
+
+        @Test(
+            arguments: [
+                ("enum S { case a }", "@CoW can only be applied to structs. Classes, enums, and actors are not supported."),
+                ("struct S { static var a = 0 }", "@CoW requires at least one stored property. Add a 'var' property to your struct."),
+                (
+                    "struct S { let a: Int }",
+                    "@CoW requires at least one 'var' property. Change 'let' to 'var' or use 'private(set) var' for read-only properties."
+                ),
+                ("struct S { lazy var a: Int = 1 }", "@CoW does not support lazy stored property `a`"),
+                (
+                    "struct S { var a: Int\n init() { a = 0 } }",
+                    "@CoW owns initialization of its backing storage; custom initializers are not supported."
+                ),
+                ("struct S { var storage: Int }", "@CoW stored properties collide with its generated storage members."),
+                (
+                    "struct S: ~Copyable { var a: Int }",
+                    "@CoW shares storage between copies, so it does not support `~Copyable` structs."
+                ),
+                (
+                    "struct S: Codable { var a: Int }",
+                    "@CoW cannot synthesize Codable over its storage; write the conformance by hand in an extension."
+                ),
+                ("struct S { var a: some Equatable = 1 }", "@CoW does not support the opaque type of stored property `a`."),
+                ("struct S { var a: Int, b: Int }", "@CoW requires one `var` declaration for each stored property."),
+                ("struct S { weak var a: C? }", "@CoW does not support `weak` stored property `a`."),
+                (
+                    "struct S { @W var a: Int }",
+                    "@CoW does not support property wrappers, result builders or other attributes on stored property `a`."
+                ),
+                (
+                    "struct S { var a: Int = #line }",
+                    "@CoW does not support a source location literal as the default of stored property `a`."
+                ),
+            ]
+        )
+        func `a rejected struct is told why`(source: String, message: String) throws {
+            let declaration = try #require(
+                Parser.parse(source: source).statements.first?.item.asProtocol((any DeclGroupSyntax).self)
+            )
+            let error = #expect(throws: (any Swift.Error).self) {
+                try Macro.expansion(
+                    of: AttributeSyntax(attributeName: IdentifierTypeSyntax(name: .identifier("CoW"))),
+                    providingMembersOf: declaration,
+                    conformingTo: [],
+                    in: BasicMacroExpansionContext()
+                )
+            }
+            #expect(error.map { String(describing: $0) } == message)
         }
 
         @Test

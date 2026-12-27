@@ -1,0 +1,9 @@
+[
+  {
+    "place": "Tests/Copy on Write Tests/Input Tests.swift Unchecked unchecked Sendable",
+    "digest": "0cdd8187fa70211e",
+    "claim": "confined",
+    "reason": "One test makes the value, reads it and drops it in one synchronous function, and nothing hands it to another thread. The opt-out is the subject of that test: it proves that @CoW compiles on a struct its author declares unchecked, which no other type, actor, lock or sending parameter can show.",
+    "writer": 9885
+  }
+]
