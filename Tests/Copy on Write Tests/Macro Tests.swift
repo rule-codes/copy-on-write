@@ -735,54 +735,6 @@ extension `Copy on Write Tests`.`Sendable Gating`.Unit {
     }
 }
 
-private struct NestedModifyCostNaivePoint {
-    private final class Storage {
-        var x: Int
-        init(x: Int) { self.x = x }
-        init(copying other: Storage) { self.x = other.x }
-    }
-    private var storage: Storage
-    init(x: Int) { storage = Storage(x: x) }
-}
-
-extension NestedModifyCostNaivePoint {
-    private mutating func unshare() {
-        if !isKnownUniquelyReferenced(&storage) { storage = Storage(copying: storage) }
-    }
-
-    var x: Int {
-        _read { yield storage.x }
-        _modify {
-            unshare()
-            yield &storage.x
-        }
-    }
-}
-
-private struct NestedModifyCostNaiveOuter {
-    private final class Storage {
-        var inner: NestedModifyCostNaivePoint
-        init(inner: NestedModifyCostNaivePoint) { self.inner = inner }
-        init(copying other: Storage) { self.inner = other.inner }
-    }
-    private var storage: Storage
-    init(inner: NestedModifyCostNaivePoint) { storage = Storage(inner: inner) }
-}
-
-extension NestedModifyCostNaiveOuter {
-    private mutating func unshare() {
-        if !isKnownUniquelyReferenced(&storage) { storage = Storage(copying: storage) }
-    }
-
-    var inner: NestedModifyCostNaivePoint {
-        _read { yield storage.inner }
-        _modify {
-            unshare()
-            yield &storage.inner
-        }
-    }
-}
-
 @CoW
 private struct NestedModifyCostMacroInner {
     var x: Int
@@ -791,54 +743,6 @@ private struct NestedModifyCostMacroInner {
 @CoW
 private struct NestedModifyCostMacroOuter {
     var inner: NestedModifyCostMacroInner
-}
-
-private struct NestedModifyCostNaiveArrayPoint {
-    private final class Storage {
-        var items: [Int]
-        init(items: [Int]) { self.items = items }
-        init(copying other: Storage) { self.items = other.items }
-    }
-    private var storage: Storage
-    init(items: [Int]) { storage = Storage(items: items) }
-}
-
-extension NestedModifyCostNaiveArrayPoint {
-    private mutating func unshare() {
-        if !isKnownUniquelyReferenced(&storage) { storage = Storage(copying: storage) }
-    }
-
-    var items: [Int] {
-        _read { yield storage.items }
-        _modify {
-            unshare()
-            yield &storage.items
-        }
-    }
-}
-
-private struct NestedModifyCostNaiveArrayOuter {
-    private final class Storage {
-        var inner: NestedModifyCostNaiveArrayPoint
-        init(inner: NestedModifyCostNaiveArrayPoint) { self.inner = inner }
-        init(copying other: Storage) { self.inner = other.inner }
-    }
-    private var storage: Storage
-    init(inner: NestedModifyCostNaiveArrayPoint) { storage = Storage(inner: inner) }
-}
-
-extension NestedModifyCostNaiveArrayOuter {
-    private mutating func unshare() {
-        if !isKnownUniquelyReferenced(&storage) { storage = Storage(copying: storage) }
-    }
-
-    var inner: NestedModifyCostNaiveArrayPoint {
-        _read { yield storage.inner }
-        _modify {
-            unshare()
-            yield &storage.inner
-        }
-    }
 }
 
 @CoW
@@ -1031,13 +935,6 @@ extension `Copy on Write Tests` {
     }
 }
 
-extension `Copy on Write Tests`.`Nested Modify Cost` {
-    fileprivate static func seconds(_ duration: Duration) -> Double {
-        let components = duration.components
-        return Double(components.seconds) + Double(components.attoseconds) / 1e18
-    }
-}
-
 extension `Copy on Write Tests`.`Nested Modify Cost`.`Edge Case` {
     @Test
     func `nested unique mutation spurious inner storage copy count is deterministic`() {
@@ -1076,37 +973,10 @@ extension `Copy on Write Tests`.`Nested Modify Cost`.`Edge Case` {
     }
 
     @Test
-    func `nested unique mutation timing vs a naive baseline is informational only`() {
-        let iterations = 50_000
-        let clock = ContinuousClock()
-
-        var warmupNaive = NestedModifyCostNaiveOuter(inner: NestedModifyCostNaivePoint(x: 0))
-        for i in 0..<2_000 { warmupNaive.inner.x = i }
-        var warmupMacro = NestedModifyCostMacroOuter(inner: NestedModifyCostMacroInner(x: 0))
-        for i in 0..<2_000 { warmupMacro.inner.x = i }
-
-        var naiveResult = 0
-        let naiveDuration = clock.measure {
-            var outer = NestedModifyCostNaiveOuter(inner: NestedModifyCostNaivePoint(x: 0))
-            for i in 0..<iterations { outer.inner.x = i }
-            naiveResult = outer.inner.x
-        }
-        #expect(naiveResult == iterations - 1)
-
-        var macroResult = 0
-        let macroDuration = clock.measure {
-            var outer = NestedModifyCostMacroOuter(inner: NestedModifyCostMacroInner(x: 0))
-            for i in 0..<iterations { outer.inner.x = i }
-            macroResult = outer.inner.x
-        }
-        #expect(macroResult == iterations - 1)
-
-        let ratio =
-            `Copy on Write Tests`.`Nested Modify Cost`.seconds(macroDuration)
-            / `Copy on Write Tests`.`Nested Modify Cost`.seconds(naiveDuration)
-        print(
-            "[informational] nested unique mutation: macro-generated took \(ratio)x the naive baseline"
-        )
+    func `nested unique mutation through generated storage holds the last value`() {
+        var outer = NestedModifyCostMacroOuter(inner: NestedModifyCostMacroInner(x: 0))
+        for i in 0..<25 { outer.inner.x = i }
+        #expect(outer.inner.x == 24)
     }
 
     @Test
@@ -1150,45 +1020,12 @@ extension `Copy on Write Tests`.`Nested Modify Cost`.`Edge Case` {
     }
 
     @Test
-    func `nested collection append timing vs a naive baseline is informational only`() {
-        let iterations = 4_000
-        let clock = ContinuousClock()
-
-        var warmupNaive = NestedModifyCostNaiveArrayOuter(
-            inner: NestedModifyCostNaiveArrayPoint(items: [])
-        )
-        for i in 0..<200 { warmupNaive.inner.items.append(i) }
-        var warmupMacro = NestedModifyCostMacroArrayOuter(
+    func `nested collection appends through generated storage keep every element`() {
+        var outer = NestedModifyCostMacroArrayOuter(
             inner: NestedModifyCostMacroArrayInner(items: [])
         )
-        for i in 0..<200 { warmupMacro.inner.items.append(i) }
-
-        var naiveCount = 0
-        let naiveDuration = clock.measure {
-            var outer = NestedModifyCostNaiveArrayOuter(
-                inner: NestedModifyCostNaiveArrayPoint(items: [])
-            )
-            for i in 0..<iterations { outer.inner.items.append(i) }
-            naiveCount = outer.inner.items.count
-        }
-        #expect(naiveCount == iterations)
-
-        var macroCount = 0
-        let macroDuration = clock.measure {
-            var outer = NestedModifyCostMacroArrayOuter(
-                inner: NestedModifyCostMacroArrayInner(items: [])
-            )
-            for i in 0..<iterations { outer.inner.items.append(i) }
-            macroCount = outer.inner.items.count
-        }
-        #expect(macroCount == iterations)
-
-        let ratio =
-            `Copy on Write Tests`.`Nested Modify Cost`.seconds(macroDuration)
-            / `Copy on Write Tests`.`Nested Modify Cost`.seconds(naiveDuration)
-        print(
-            "[informational] nested collection append: macro-generated took \(ratio)x the naive baseline"
-        )
+        for i in 0..<100 { outer.inner.items.append(i) }
+        #expect(outer.inner.items == Array(0..<100))
     }
 }
 
